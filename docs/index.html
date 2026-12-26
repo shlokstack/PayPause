@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XDbRn+47befZ0e8VjYpd5Bx9azo+Z1POhlg33ZEtixU=' https://cdn.jsdelivr.net blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src https://cdn.jsdelivr.net data: blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>PayPause: A quick pause before you pay</title>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400;600&family=Anek+Gujarati:wght@400;600&family=Anek+Latin:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#17204a;--soft:#4a5275;--paper:#fff;--mist:#eef1f8;--red:#b3261e;--amber:#f2a900;--slate:#3f5378}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.55 "Anek Latin","Anek Devanagari","Anek Gujarati",system-ui,sans-serif}
+header,main,footer{max-width:1040px;margin:0 auto;padding:16px 20px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:12px;font-size:28px;font-weight:600}
+.pause{display:flex;gap:6px}
+.pause i{width:9px;height:30px;background:var(--ink);border-radius:2px}
+button,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--paper);border:2px solid var(--ink);border-radius:10px;padding:8px 16px;min-height:46px}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+:focus-visible{outline:4px solid var(--amber);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:32px;align-items:start}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.25;margin:8px 0 20px;font-weight:600}
+textarea,input[type=text]{width:100%;border:2px solid var(--ink);border-radius:12px;padding:14px;margin-top:12px;background:var(--paper)}
+textarea{min-height:170px;resize:vertical}
+.drop{display:block;border:2px dashed var(--ink);border-radius:12px;padding:32px 16px;margin-top:12px;text-align:center}
+.primary{width:100%;background:var(--ink);color:#fff;font-size:22px;font-weight:600;padding:14px;margin-top:12px}
+.examples{margin-top:20px;color:var(--soft)}
+.examples button{border-width:1px;font-size:16px}
+#result{background:var(--mist);border-radius:16px;overflow:hidden}
+#slab{padding:20px}
+#slab h2{margin:0;font-size:36px;line-height:1.3}
+#slab p{margin:6px 0 0}
+.likely #slab{background:var(--red);color:#fff}
+.caution #slab{background:var(--amber);color:var(--ink)}
+.none #slab{background:var(--slate);color:#fff}
+#detail{padding:0 20px 20px}
+#detail h3{margin:18px 0 6px;font-size:19px}
+#detail ul{margin:0;padding-left:22px}
+.help{margin-top:16px;border:2px solid var(--ink);border-radius:12px;padding:14px 16px}
+.help a{color:var(--ink);font-weight:600}
+.note{color:var(--soft);font-size:15px}
+[hidden]{display:none!important}
+#seen{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border-radius:10px;padding:12px;max-height:220px;overflow:auto;font-size:16px}
+mark{background:#ffd978;color:var(--ink);border-radius:3px}
+.safe{margin:20px 0 0;padding-left:22px;color:var(--soft);font-size:16px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="pause" aria-hidden="true"><i></i><i></i></span>PayPause</div>
+  <div class="row" id="langs">
+    <button data-lang="en" aria-pressed="true">English</button>
+    <button data-lang="hi" aria-pressed="false">हिन्दी</button>
+    <button data-lang="gu" aria-pressed="false">ગુજરાતી</button>
+  </div>
+</header>
+<main>
+  <section>
+    <h1 data-t="headline"></h1>
+    <div class="row" id="tabs">
+      <button data-tab="msg" data-t="tabMsg" aria-pressed="true"></button>
+      <button data-tab="shot" data-t="tabShot" aria-pressed="false"></button>
+      <button data-tab="upi" data-t="tabUpi" aria-pressed="false"></button>
+    </div>
+    <div data-panel="msg"><textarea id="msg" data-p="phMsg" maxlength="5000"></textarea></div>
+    <div data-panel="shot" hidden>
+      <label class="drop"><span data-t="pick"></span><br><input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label>
+      <p class="note" data-t="ocrNote"></p>
+    </div>
+    <div data-panel="upi" hidden><input type="text" id="upi" maxlength="100" autocomplete="off" data-p="phUpi" autocapitalize="none" spellcheck="false"></div>
+    <button class="primary" id="check" data-t="check"></button>
+    <p id="status" aria-live="polite"></p>
+    <div class="examples"><span data-t="try"></span>
+      <div class="row">
+        <button data-ex="0" data-t="ex0"></button><button data-ex="1" data-t="ex1"></button><button data-ex="2" data-t="ex2"></button>
+      </div>
+    </div>
+    <ul class="safe"><li data-t="p1"></li><li data-t="p2"></li><li data-t="p3"></li></ul>
+  </section>
+  <aside>
+    <div id="result">
+      <div id="slab" aria-live="polite"><h2 id="verdict"></h2><p id="advice"></p></div>
+      <div id="detail" hidden>
+        <h3 data-t="why"></h3><ul id="why"></ul>
+        <div id="seenBox"><h3 data-t="seenTitle"></h3><div id="seen"></div></div>
+        <h3 data-t="next"></h3><ul id="steps"></ul>
+        <p class="row"><button id="listen" data-t="listen"></button><button id="copy" data-t="copy"></button></p>
+        <p class="note" id="voiceNote" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="help">
+      <div data-t="paid"></div>
+      <a href="tel:1930">1930</a>, <a href="https://cybercrime.gov.in" target="_blank" rel="noopener">cybercrime.gov.in</a>
+      <div class="note" data-t="keep"></div>
+      <div data-t="report"></div>
+      <a href="https://sancharsaathi.gov.in" target="_blank" rel="noopener">sancharsaathi.gov.in</a>
+    </div>
+  </aside>
+</main>
+<footer class="note" data-t="foot"></footer>
+<script>
+const T = {
+en:{pick:"Choose a chat screenshot or a QR code picture",keep:"Keep ready: transaction ID (UTR), amount, time and screenshots.",q_pay:"This QR code is for paying money. Scanning it and entering your PIN will not get you money.",r_mistake:"It says money reached you by mistake and asks you to send it back. Check your bank statement first.",
+seenTitle:"What we checked",copy:"Copy report summary",copied:"Copied. Paste it into your complaint.",copyFail:"Could not copy.",tooBig:"Choose a PNG, JPG or WebP picture under 5 MB.",p1:"Your message is checked on this device and is not sent anywhere.",p2:"Long numbers are hidden on screen and in the report.",p3:"Nothing is saved. Closing the page clears it.",report_h:"PayPause check result",
+headline:"Got a message asking for money?",tabMsg:"Message",tabShot:"Screenshot",tabUpi:"UPI ID",phMsg:"Paste the message here",phUpi:"UPI ID you are about to pay, like name@bank",ocrNote:"The picture is read on your device and is not uploaded. The first time needs internet and can take a minute.",check:"Check before you pay",try:"Try an example",ex0:"KYC alert",ex1:"Digital arrest",ex2:"Normal message",
+wait:"Your answer will appear here",waitSub:"Pause. Check first, then decide.",likely:"Likely scam",likelyAdv:"Do not pay or share anything.",caution:"Caution",cautionAdv:"Stop and confirm before you pay.",none:"No indicators",noneAdv:"We found no warning signs. This does not mean it is safe.",
+why:"Why",next:"What to do now",listen:"Listen",paid:"Already paid or lost money? Call at once or report:",report:"To report a suspicious call or message (Chakshu):",foot:"Prototype. It uses fixed rules and can miss scams or raise false alarms. Nothing you enter is saved.",
+empty:"Enter something to check first.",badUpi:"That does not look like a UPI ID. It should look like name@bank.",reading:"Reading the screenshot…",readFail:"Could not read the screenshot. Paste the message text instead.",noVoice:"This device has no voice for this language.",
+s1:"Do not send money or click any link.",s2:"Never share your OTP or PIN.",s3:"Call the bank or company on its official number.",s4:"Check the name your UPI app shows before paying.",s5:"Search this ID in the suspect check on cybercrime.gov.in.",
+r_otp:"It asks for your OTP, PIN or password.",r_arrest:"It threatens arrest or a police case. There is no such thing as a digital arrest.",r_kyc:"It says your account or service will be blocked.",r_job:"It offers easy earnings or a job.",r_invest:"It promises returns that are too good to be true.",r_prize:"It says you have won a prize.",r_receive:"It asks you to scan or enter your PIN to receive money. You never need a PIN to receive.",r_remote:"It asks you to install an app that can control your phone.",r_urgent:"It rushes you.",r_link:"It contains a link.",r_pay:"It asks you to send money.",
+u_word:"The ID uses words that scammers often use to look official.",u_nolookup:"PayPause cannot see who owns this ID or whether it was reported."},
+hi:{pick:"चैट का स्क्रीनशॉट या QR कोड की तस्वीर चुनें",keep:"ये तैयार रखें: ट्रांज़ैक्शन ID (UTR), रकम, समय और स्क्रीनशॉट।",q_pay:"यह QR कोड पैसे भेजने के लिए है। इसे स्कैन करके PIN डालने से आपको पैसे नहीं मिलेंगे।",r_mistake:"कहा गया है कि पैसे गलती से आपके पास आए हैं और वापस माँगे हैं। पहले अपना बैंक स्टेटमेंट देखें।",
+seenTitle:"हमने क्या जाँचा",copy:"रिपोर्ट का सार कॉपी करें",copied:"कॉपी हो गया। इसे अपनी शिकायत में पेस्ट करें।",copyFail:"कॉपी नहीं हो सका।",tooBig:"5 MB से छोटी PNG, JPG या WebP तस्वीर चुनें।",p1:"आपका संदेश इसी डिवाइस पर जाँचा जाता है, कहीं भेजा नहीं जाता।",p2:"लंबे नंबर स्क्रीन और रिपोर्ट में छिपा दिए जाते हैं।",p3:"कुछ सेव नहीं होता। पेज बंद करते ही सब मिट जाता है।",report_h:"PayPause जाँच का नतीजा",
+headline:"पैसे माँगने वाला संदेश आया है?",tabMsg:"संदेश",tabShot:"स्क्रीनशॉट",tabUpi:"UPI ID",phMsg:"संदेश यहाँ पेस्ट करें",phUpi:"जिसे पैसे भेजने हैं उसकी UPI ID, जैसे name@bank",ocrNote:"तस्वीर आपके फ़ोन या कंप्यूटर पर ही पढ़ी जाती है, अपलोड नहीं होती। पहली बार इंटरनेट चाहिए और एक मिनट लग सकता है।",check:"पैसे भेजने से पहले जाँचें",try:"उदाहरण देखें",ex0:"KYC चेतावनी",ex1:"डिजिटल अरेस्ट",ex2:"सामान्य संदेश",
+wait:"जवाब यहाँ दिखेगा",waitSub:"रुकें। पहले जाँचें, फिर तय करें।",likely:"धोखा होने की आशंका",likelyAdv:"पैसे न भेजें और कुछ साझा न करें।",caution:"सावधान",cautionAdv:"रुकें और पैसे भेजने से पहले पुष्टि करें।",none:"कोई संकेत नहीं मिला",noneAdv:"हमें चेतावनी का संकेत नहीं मिला। इसका मतलब यह नहीं कि यह सुरक्षित है।",
+why:"क्यों",next:"अब क्या करें",listen:"सुनें",paid:"पैसे भेज चुके हैं? तुरंत कॉल करें या रिपोर्ट करें:",report:"संदिग्ध कॉल या संदेश की रिपोर्ट (चक्षु):",foot:"यह प्रोटोटाइप है। यह तय नियमों पर चलता है और चूक या गलत चेतावनी दे सकता है। आपकी जानकारी सेव नहीं होती।",
+empty:"पहले जाँचने के लिए कुछ लिखें।",badUpi:"यह UPI ID जैसा नहीं लगता। यह name@bank जैसा होना चाहिए।",reading:"स्क्रीनशॉट पढ़ा जा रहा है…",readFail:"स्क्रीनशॉट पढ़ा नहीं जा सका। संदेश का टेक्स्ट पेस्ट करें।",noVoice:"इस डिवाइस में इस भाषा की आवाज़ नहीं है।",
+s1:"पैसे न भेजें और किसी लिंक पर क्लिक न करें।",s2:"अपना OTP या PIN कभी साझा न करें।",s3:"बैंक या कंपनी के आधिकारिक नंबर पर फ़ोन करें।",s4:"पैसे भेजने से पहले UPI ऐप में दिखा नाम जाँचें।",s5:"cybercrime.gov.in के संदिग्ध खोज में यह ID जाँचें।",
+r_otp:"इसमें आपका OTP, PIN या पासवर्ड माँगा गया है।",r_arrest:"गिरफ़्तारी या पुलिस केस की धमकी है। डिजिटल अरेस्ट जैसी कोई चीज़ नहीं होती।",r_kyc:"कहा गया है कि आपका खाता या सेवा बंद हो जाएगी।",r_job:"आसान कमाई या नौकरी का लालच है।",r_invest:"अविश्वसनीय मुनाफ़े का वादा है।",r_prize:"कहा गया है कि आपने इनाम जीता है।",r_receive:"पैसे पाने के लिए स्कैन करने या PIN डालने को कहा गया है। पैसे पाने के लिए PIN नहीं लगता।",r_remote:"ऐसा ऐप डालने को कहा गया है जो आपका फ़ोन चला सकता है।",r_urgent:"जल्दबाज़ी कराई जा रही है।",r_link:"इसमें एक लिंक है।",r_pay:"पैसे भेजने को कहा गया है।",
+u_word:"ID में ऐसे शब्द हैं जिनसे ठग खुद को असली दिखाते हैं।",u_nolookup:"PayPause यह नहीं देख सकता कि ID किसकी है या इसकी शिकायत हुई है।"},
+gu:{pick:"ચૅટનો સ્ક્રીનશૉટ અથવા QR કોડનું ચિત્ર પસંદ કરો",keep:"આ તૈયાર રાખો: ટ્રાન્ઝેક્શન ID (UTR), રકમ, સમય અને સ્ક્રીનશૉટ.",q_pay:"આ QR કોડ પૈસા મોકલવા માટે છે. તેને સ્કૅન કરી PIN નાખવાથી તમને પૈસા નહીં મળે.",r_mistake:"કહ્યું છે કે પૈસા ભૂલથી તમને મળ્યા છે અને પાછા માગ્યા છે. પહેલાં બૅન્ક સ્ટેટમેન્ટ તપાસો.",
+seenTitle:"અમે શું તપાસ્યું",copy:"રિપોર્ટનો સાર કૉપી કરો",copied:"કૉપી થઈ ગયું. તેને તમારી ફરિયાદમાં પેસ્ટ કરો.",copyFail:"કૉપી થઈ શક્યું નહીં.",tooBig:"5 MB થી નાનું PNG, JPG કે WebP ચિત્ર પસંદ કરો.",p1:"તમારો સંદેશ આ ડિવાઇસ પર જ તપાસાય છે, ક્યાંય મોકલાતો નથી.",p2:"લાંબા નંબર સ્ક્રીન અને રિપોર્ટમાં છુપાવાય છે.",p3:"કશું સેવ થતું નથી. પેજ બંધ કરતાં બધું ભૂંસાઈ જાય છે.",report_h:"PayPause તપાસનું પરિણામ",
+headline:"પૈસા મોકલતાં પહેલાં થોભો",tabMsg:"સંદેશ",tabShot:"સ્ક્રીનશૉટ",tabUpi:"UPI ID",phMsg:"સંદેશ અહીં પેસ્ટ કરો",phUpi:"જેને પૈસા મોકલવાના છે તેની UPI ID, જેમ કે name@bank",ocrNote:"ચિત્ર તમારા ફોન કે કમ્પ્યુટર પર જ વંચાય છે, અપલોડ થતું નથી. પહેલી વાર ઇન્ટરનેટ જોઈએ અને એક મિનિટ લાગી શકે.",check:"પૈસા મોકલતાં પહેલાં તપાસો",try:"ઉદાહરણ જુઓ",ex0:"KYC ચેતવણી",ex1:"ડિજિટલ અરેસ્ટ",ex2:"સામાન્ય સંદેશ",
+wait:"જવાબ અહીં દેખાશે",waitSub:"થોભો. પહેલાં તપાસો, પછી નક્કી કરો.",likely:"છેતરપિંડી હોવાની શક્યતા",likelyAdv:"પૈસા ન મોકલો અને કશું શેર ન કરો.",caution:"સાવધાન",cautionAdv:"થોભો અને પૈસા મોકલતાં પહેલાં ખાતરી કરો.",none:"કોઈ સંકેત મળ્યો નથી",noneAdv:"અમને ચેતવણીના સંકેત મળ્યા નથી. એનો અર્થ એ નથી કે તે સુરક્ષિત છે.",
+why:"શા માટે",next:"હવે શું કરવું",listen:"સાંભળો",paid:"પૈસા મોકલી દીધા છે? તરત કૉલ કરો અથવા ફરિયાદ કરો:",report:"શંકાસ્પદ કૉલ કે સંદેશની ફરિયાદ (ચક્ષુ):",foot:"આ પ્રોટોટાઇપ છે. તે નક્કી નિયમો પર ચાલે છે અને ચૂકી શકે કે ખોટી ચેતવણી આપી શકે. તમારી માહિતી સેવ થતી નથી.",
+empty:"પહેલાં તપાસવા માટે કંઈક લખો.",badUpi:"આ UPI ID જેવું લાગતું નથી. તે name@bank જેવું હોવું જોઈએ.",reading:"સ્ક્રીનશૉટ વંચાઈ રહ્યો છે…",readFail:"સ્ક્રીનશૉટ વાંચી શકાયો નહીં. સંદેશનું લખાણ પેસ્ટ કરો.",noVoice:"આ ડિવાઇસમાં આ ભાષાનો અવાજ નથી.",
+s1:"પૈસા ન મોકલો અને કોઈ લિંક પર ક્લિક ન કરો.",s2:"તમારો OTP કે PIN ક્યારેય શેર ન કરો.",s3:"બૅન્ક કે કંપનીના સત્તાવાર નંબર પર ફોન કરો.",s4:"પૈસા મોકલતાં પહેલાં UPI ઍપમાં દેખાતું નામ તપાસો.",s5:"cybercrime.gov.in ની શંકાસ્પદ શોધમાં આ ID તપાસો.",
+r_otp:"તેમાં તમારો OTP, PIN કે પાસવર્ડ માગ્યો છે.",r_arrest:"ધરપકડ કે પોલીસ કેસની ધમકી છે. ડિજિટલ અરેસ્ટ જેવું કશું હોતું નથી.",r_kyc:"કહ્યું છે કે તમારું ખાતું કે સેવા બંધ થઈ જશે.",r_job:"સહેલી કમાણી કે નોકરીની લાલચ છે.",r_invest:"માની ન શકાય તેવા વળતરનું વચન છે.",r_prize:"કહ્યું છે કે તમે ઇનામ જીત્યા છો.",r_receive:"પૈસા મેળવવા સ્કૅન કરવા કે PIN નાખવા કહ્યું છે. પૈસા મેળવવા PIN જોઈતો નથી.",r_remote:"તમારો ફોન ચલાવી શકે તેવી ઍપ નાખવા કહ્યું છે.",r_urgent:"તમને ઉતાવળ કરાવે છે.",r_link:"તેમાં એક લિંક છે.",r_pay:"પૈસા મોકલવા કહ્યું છે.",
+u_word:"ID માં એવા શબ્દો છે જેનાથી ઠગ સાચા દેખાવા માગે છે.",u_nolookup:"આ ID કોની છે કે તેની ફરિયાદ થઈ છે કે નહીં તે PayPause જોઈ શકતું નથી."}
+};
+
+const EXAMPLES = {
+en:["Dear customer, your KYC has expired. Your account will be blocked today. Click http://bit.ly/kyc-update and share the OTP.","This is CBI. A parcel in your name has drugs. You are under digital arrest. Pay immediately to close the case.","Hi, I reached home. Let us meet for tea on Sunday."],
+hi:["आपका KYC खत्म हो गया है। आज आपका खाता बंद हो जाएगा। तुरंत OTP बताएं।","यह पुलिस है। आप डिजिटल अरेस्ट में हैं। तुरंत पैसे भेजें।","मैं घर पहुँच गया हूँ। रविवार को चाय पर मिलते हैं।"],
+gu:["તમારું KYC પૂરું થયું છે. આજે તમારું ખાતું બંધ થઈ જશે. તરત OTP જણાવો.","હું પોલીસમાંથી બોલું છું. તમે ડિજિટલ અરેસ્ટમાં છો. તરત પૈસા મોકલો.","હું ઘરે પહોંચી ગયો છું. રવિવારે ચા પર મળીએ."]
+};
+
+// [id, weight, pattern]. Weight 3 means one match is enough for "Likely scam".
+const RULES = [
+["otp",3,/code (that )?you (have )?(just )?(received|got)|(share|send|tell|give|enter|provide|confirm)[^.!?\n]{0,40}\b(otp|pin|cvv|password)\b|\b(otp|pin|cvv)\b[^.!?\n]{0,30}\b(share|send|batao|batayen|bataiye|bhejo)\b|(otp|ओटीपी|पिन|pin)[^।.\n]{0,30}(बता|भेज|साझा|शेयर)|(otp|ઓટીપી|પિન|pin)[^.\n]{0,30}(જણાવ|મોકલ|આપો|શેર)/i],
+["arrest",3,/digital arrest|arrest warrant|\b(cbi|police|customs|narcotics)\b[^\n]{0,100}\b(arrest|case|parcel|warrant)|(parcel|courier)[^\n]{0,60}(illegal|drugs)|डिजिटल अरेस्ट|गिरफ़?्?तार|गिरफ्तार|ડિજિટલ અરેસ્ટ|ધરપકડ/i],
+["kyc",3,/\bkyc\b[^\n]{0,60}(expire|update|block|suspend|pending|verify)|(account|card|sim|wallet|number|electricity|power)[^.\n]{0,50}(block|suspend|deactivat|disconnect|frozen|freeze)|(kyc|केवाईसी)[^\n]{0,40}(खत्म|समाप्त|अपडेट)|खाता[^।\n]{0,30}(बंद|ब्लॉक)|बिजली[^।\n]{0,40}कट|વીજ[^.\n]{0,40}કપાઈ|(kyc|કેવાયસી)[^\n]{0,40}(પૂરું|અપડેટ)|ખાતું[^.\n]{0,30}(બંધ|બ્લોક)/i],
+["job",3,/(work from home|part[- ]?time|job)[^\n]{0,80}(earn|per day|daily|₹|registration|fee|telegram)|earn[^.\n]{0,30}(per day|daily|from home)|घर बैठे|रोज़?[^।\n]{0,20}कमा|ઘરે બેઠા|રોજ[^.\n]{0,20}કમા/i],
+["invest",3,/\d+ ?% (profit|return)|(profit|returns?) assured|assured (profit|returns?)|stock tips|guaranteed[^.\n]{0,20}(return|profit|income)|double (your )?(money|investment)|पैसा?े? (दोगुना|डबल)|गारंटी[^।\n]{0,20}(रिटर्न|मुनाफ)|પૈસા (ડબલ|બમણા)|ગેરંટી[^.\n]{0,20}(વળતર|નફો)/i],
+["prize",3,/(won|winner|selected)[^.\n]{0,40}(lottery|prize|reward|lakh|crore|kbc)|lottery|लॉटरी|इनाम[^।\n]{0,20}जीत|લોટરી|ઇનામ[^.\n]{0,20}જીત/i],
+["receive",3,/(scan|\bpin\b)[^.\n]{0,50}(receive|refund|cashback|claim)|(receive|refund|cashback)[^.\n]{0,50}(scan|\bpin\b)|collect request|approve[^.\n]{0,40}(receive|refund|cashback)/i],
+["remote",3,/anydesk|teamviewer|quicksupport|\.apk\b|screen ?shar/i],
+["mistake",2,/by mistake[^\n]{0,80}(return|send (it )?back|refund)|गलती से[^\n]{0,80}(वापस|लौटा)|ભૂલથી[^\n]{0,80}પાછ/i],
+["urgent",1,/urgent|immediately|right now|within \d+ ?(hour|hr|minute|min)|\btonight\b|\bturant\b|\bjaldi\b|तुरंत|आज ही|आज आपका|તરત|આજે જ/i],
+["link",1,/https?:\/\/|www\.|bit\.ly|tinyurl/i],
+["pay",1,/\b(pay|send|transfer)\b[^.\n]{0,30}(money|₹|\brs\b|amount|fee|charge|immediately|now)|(पैसे|रुपये|शुल्क)[^।\n]{0,20}(भेजें|भेजो|भेजिए|भेजिये|भरें|भरो|जमा कर)|(પૈસા|રૂપિયા|ફી)[^.\n]{0,20}(મોકલો|મોકલજો|ભરો)/i]
+];
+// Advice such as "never share your OTP" is not a request for it. Only that phrase is ignored.
+const WARNING = /(do not|don't|never)\s+(share|tell|send|give|enter)\s+(?:your |the |this |any )?(?:otp|pin|cvv|password)(?:\s*(?:or|and|\/)\s*(?:otp|pin|cvv|password))*(?:\s+(?:with|to)\s+anyone)?|(otp|ओटीपी|पिन|pin)[^।.,\n]{0,25}(साझा न|शेयर न|न बताएं)[^।.,\n]*|(otp|ઓટીપી|પિન|pin)[^.,\n]{0,25}(શેર ન|ન જણાવ|ન આપ)[^.,\n]*/gi;
+// Hides long numbers (phone, account, card, Aadhaar) without changing the text length.
+const mask = text => text.replace(/\d(?:[ -]?\d){5,}/g, m => m.slice(0,-2).replace(/\d/g,"•") + m.slice(-2));
+
+function analyseMessage(text){
+  const cleaned = text.replace(WARNING, m => " ".repeat(m.length));
+  const hits = RULES.filter(r => r[2].test(cleaned));
+  const score = hits.reduce((s,r) => s + r[1], 0);
+  const ranges = hits.flatMap(r => [...cleaned.matchAll(new RegExp(r[2].source, "gi"))].map(m => [m.index, m.index + m[0].length])).sort((x,y) => x[0] - y[0]);
+  return {level: score >= 3 ? "likely" : score >= 1 ? "caution" : "none", why: hits.map(r => "r_" + r[0]), steps: score ? ["s1","s2","s3"] : ["s2","s3"], shown: mask(text), ranges};
+}
+// Builds text nodes only, so pasted content can never run as HTML.
+function highlight(el, text, ranges){
+  const out = []; let at = 0;
+  for(const [from, to] of ranges){
+    if(to <= at) continue;
+    const start = Math.max(from, at);
+    out.push(text.slice(at, start), Object.assign(document.createElement("mark"), {textContent: text.slice(start, to)}));
+    at = to;
+  }
+  el.replaceChildren(...out, text.slice(at));
+}
+function analyseUpi(id){
+  if(!/^[a-z0-9._-]{2,}@[a-z][a-z0-9]+$/i.test(id)) return null;
+  const odd = /kyc|refund|reward|prize|lottery|support|helpline|care|police|cbi|rbi|cashback|verify|customs/i.test(id.split("@")[0]);
+  return {level: odd ? "caution" : "none", why: odd ? ["u_word","u_nolookup"] : ["u_nolookup"], steps:["s4","s5","s2"]};
+}
+
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+let lang = "en", tab = "msg", last = null, run = 0;
+const t = k => T[lang][k];
+
+function render(){
+  document.documentElement.lang = lang;
+  $$("[data-t]").forEach(e => e.textContent = t(e.dataset.t));
+  $$("[data-p]").forEach(e => { e.placeholder = t(e.dataset.p); e.setAttribute("aria-label", t(e.dataset.p)); });
+  const r = $("#result");
+  r.className = last ? last.level : "";
+  $("#verdict").textContent = last ? t(last.level) : t("wait");
+  $("#advice").textContent = last ? t(last.level + "Adv") : t("waitSub");
+  $("#detail").hidden = !last;
+  if(last){
+    for(const [sel, keys] of [["#why", last.why], ["#steps", last.steps]])
+      $(sel).replaceChildren(...keys.map(k => Object.assign(document.createElement("li"), {textContent: t(k)})));
+    $('[data-t="why"]').hidden = !last.why.length;
+    $("#seenBox").hidden = !last.shown;
+    if(last.shown) highlight($("#seen"), last.shown, last.ranges);
+  }
+  $("#voiceNote").textContent = "";
+}
+function reset(){ run++; last = null; speechSynthesis?.cancel(); $("#status").textContent = ""; render(); }
+function showTab(name){
+  tab = name;
+  $$("#tabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === name));
+  $$("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== name);
+  $("#check").hidden = name === "shot";
+}
+function check(){
+  reset();
+  const value = $(tab === "upi" ? "#upi" : "#msg").value.trim();
+  if(!value){ $("#status").textContent = t("empty"); return; }
+  last = tab === "upi" ? analyseUpi(value) : analyseMessage(value);
+  if(!last){ $("#status").textContent = t("badUpi"); return; }
+  render();
+  if(innerWidth <= 760) $("#result").scrollIntoView({behavior:"smooth"});
+}
+
+$$("#langs button").forEach(b => b.onclick = () => {
+  lang = b.dataset.lang; speechSynthesis?.cancel(); $("#status").textContent = "";
+  $$("#langs button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  render();
+});
+$$("#tabs button").forEach(b => b.onclick = () => { showTab(b.dataset.tab); reset(); });
+$$("[data-ex]").forEach(b => b.onclick = () => { showTab("msg"); $("#msg").value = EXAMPLES[lang][b.dataset.ex]; check(); });
+$("#check").onclick = check;
+$("#msg").oninput = $("#upi").oninput = reset;
+$("#upi").onkeydown = e => { if(e.key === "Enter") check(); };
+
+const load = src => new Promise((ok, no) => {
+  const s = document.createElement("script");
+  s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(); };
+  document.head.append(s);
+});
+async function readQr(file){
+  if(!window.jsQR) await load("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js");
+  const img = await createImageBitmap(file), k = Math.min(1, 1200 / Math.max(img.width, img.height));
+  const c = Object.assign(document.createElement("canvas"), {width: Math.round(img.width * k), height: Math.round(img.height * k)});
+  const g = c.getContext("2d");
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height)?.data;
+}
+// A payment QR shows who would be paid. Anything else in a QR is checked like a message.
+function showQr(data){
+  $("#status").textContent = "";
+  let pay = null;
+  if(/^upi:\/\/pay\?/i.test(data)){
+    const q = new URLSearchParams(data.slice(data.indexOf("?") + 1));
+    pay = analyseUpi(q.get("pa") || "");
+    if(pay){
+      pay.why = ["q_pay", ...pay.why];
+      pay.shown = mask([q.get("pa"), q.get("pn"), q.get("am") && "₹" + q.get("am")].filter(Boolean).join("\n"));
+      pay.ranges = [];
+    }
+  }
+  last = pay || analyseMessage(data);
+  render();
+  if(innerWidth <= 760) $("#result").scrollIntoView({behavior:"smooth"});
+}
+
+$("#file").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if(!file) return;
+  reset();
+  if(!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 5e6){ $("#status").textContent = t("tooBig"); return; }
+  const mine = run;
+  $("#status").textContent = t("reading");
+  try{
+    const qr = await readQr(file).catch(() => null);
+    if(mine !== run) return;
+    if(qr){ showQr(qr); return; }
+    if(!window.Tesseract) await load("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+    const {data} = await Tesseract.recognize(file, "eng+hin+guj");
+    if(mine !== run) return;
+    if(!data.text.trim()) throw new Error("no text");
+    $("#msg").value = data.text.trim();
+    showTab("msg"); check();
+  }catch(err){
+    if(mine === run) $("#status").textContent = t("readFail");
+  }
+};
+
+$("#listen").onclick = () => {
+  if(!window.speechSynthesis){ $("#voiceNote").textContent = t("noVoice"); return; }
+  speechSynthesis.cancel();
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find(v => v.lang.toLowerCase().startsWith(lang));
+  if(lang !== "en" && !voice){ $("#voiceNote").textContent = t("noVoice"); return; }
+  const u = new SpeechSynthesisUtterance([$("#verdict").textContent, $("#advice").textContent, ...$$("#detail li").map(l => l.textContent)].join(". "));
+  u.lang = {en:"en-IN", hi:"hi-IN", gu:"gu-IN"}[lang];
+  if(voice) u.voice = voice;
+  speechSynthesis.speak(u);
+};
+$("#copy").onclick = async () => {
+  const lines = [t("report_h") + ": " + t(last.level), ...last.why.map(k => "- " + t(k)), last.shown || ""];
+  try{ await navigator.clipboard.writeText(lines.join("\n")); $("#voiceNote").textContent = t("copied"); }
+  catch(e){ $("#voiceNote").textContent = t("copyFail"); }
+};
+render();
+</script>
+</body>
+</html>
